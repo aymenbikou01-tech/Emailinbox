@@ -1,8 +1,16 @@
-"""
-HEXA BOX v6.1 — Per-Inbox API Keys + Live Log
-Run:  pip install flask flask-limiter psutil
+r"""
+HEXA BOX v6.2 — Per-Inbox API Keys + Live Log + .com domain
+Run:  pip install -r requirements.txt
       py .\Te.py
 Open: http://127.0.0.1:5000
+
+Environment variables:
+  SECRET_KEY      (auto-generated in .secret if missing)
+  ADMIN_USERNAME  (default: admin)
+  ADMIN_PASSWORD  (default: hexabox-admin-change-me)
+  LOCAL_DOMAIN    (default: hexabox.com)
+  DATABASE_PATH   (default: ./hexabox.db)
+  PORT            (default: 5000, Render sets automatically)
 """
 import os, re, time, threading, sqlite3, hashlib, secrets, hmac, json
 from pathlib import Path
@@ -26,13 +34,20 @@ except ImportError:
 # ------------------------------------------------------------------
 # CONFIG
 # ------------------------------------------------------------------
-BASE_DIR      = Path(__file__).resolve().parent
-DB_PATH       = BASE_DIR / "hexabox.db"
-SECRET_FILE   = BASE_DIR / ".secret"
-LOCAL_DOMAIN  = "hexabox.local"
-MESSAGE_TTL   = 20
-CLEANUP_EVERY = 2
-APP_VERSION   = "6.1.0"
+BASE_DIR = Path(__file__).resolve().parent
+
+# Domain shown in generated emails (configurable)
+LOCAL_DOMAIN = os.environ.get("LOCAL_DOMAIN", "hexabox.com")
+
+# Database path (Render disk = persistent)
+DB_PATH = Path(os.environ.get("DATABASE_PATH", str(BASE_DIR / "hexabox.db")))
+
+# Secret file (stable across restarts)
+SECRET_FILE = Path(os.environ.get("SECRET_FILE", str(BASE_DIR / ".secret")))
+
+MESSAGE_TTL   = int(os.environ.get("MESSAGE_TTL", "20"))
+CLEANUP_EVERY = int(os.environ.get("CLEANUP_EVERY", "2"))
+APP_VERSION   = "6.2.0"
 
 ADMIN_USERNAME    = os.environ.get("ADMIN_USERNAME", "admin")
 ADMIN_PASSWORD    = os.environ.get("ADMIN_PASSWORD", "hexabox-admin-change-me")
@@ -45,7 +60,11 @@ elif SECRET_FILE.exists():
     SECRET_KEY = SECRET_FILE.read_text().strip()
 else:
     SECRET_KEY = secrets.token_hex(32)
-    SECRET_FILE.write_text(SECRET_KEY)
+    try:
+        SECRET_FILE.parent.mkdir(parents=True, exist_ok=True)
+        SECRET_FILE.write_text(SECRET_KEY)
+    except Exception:
+        pass
 
 # ------------------------------------------------------------------
 # DB
@@ -95,6 +114,7 @@ CREATE TABLE IF NOT EXISTS settings (
 
 @contextmanager
 def db():
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(DB_PATH), timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
@@ -575,10 +595,8 @@ textarea.input{resize:vertical;font-family:inherit}
   });
  }
  tick(); setInterval(tick,1000);
-
- // Auto-refresh : Live Log + Inbox (toutes les 3s)
  if (location.pathname === '/messages-log' ||
-     location.pathname.match(/^\/emails\/[^\/]+$/)) {
+     location.pathname.match(/^[/]emails[/][^/]+$/)) {
    setInterval(function(){ location.reload(); }, 3000);
  }
 })();
@@ -1122,11 +1140,11 @@ def settings_page():
     <p class="muted">Message expiration fixed at <strong class="mono">{{ MESSAGE_TTL }}s</strong>.</p>
     <p class="muted small">Background cleanup runs every 2s.</p></div>
   <div class="card"><div class="card-head"><h3>Database</h3></div>
-    <p class="muted small">Engine: SQLite (WAL) · Location: <code>hexabox.db</code></p></div>
+    <p class="muted small">Engine: SQLite (WAL) · Location: <code>{{ DB_PATH_DISPLAY }}</code></p></div>
   <div class="card"><div class="card-head"><h3>Application</h3></div>
-    <p class="muted small">HEXA BOX v{{ APP_VERSION }} · Local test domain: <code>@{{ LOCAL_DOMAIN }}</code></p></div>
+    <p class="muted small">HEXA BOX v{{ APP_VERSION }} · Domain: <code>@{{ LOCAL_DOMAIN }}</code></p></div>
 </div>
-""", s=s)
+""", s=s, DB_PATH_DISPLAY=str(DB_PATH))
     return render(body, crumb="Settings", page="settings")
 
 @app.route("/about")
@@ -1136,9 +1154,13 @@ def about_page():
   <p class="muted">Local-first temporary email management platform.</p></div></div>
 <div class="card">
   <h3>Important</h3>
-  <p class="muted">HEXA BOX does not receive real public internet email.
-    All addresses use <code>@{{ LOCAL_DOMAIN }}</code>.
-    Messages are permanently deleted {{ MESSAGE_TTL }}s after reception.</p>
+  <p class="muted">
+    <strong>HEXA BOX is a simulated inbox.</strong>
+    Addresses use <code>@{{ LOCAL_DOMAIN }}</code> for demonstration,
+    but <strong>do not receive real public internet email</strong>.
+    Messages must be injected via the API or the "Inject test message" form.
+    All messages are permanently deleted {{ MESSAGE_TTL }}s after reception.
+  </p>
   <h3 style="margin-top:16px">API Keys</h3>
   <ul class="muted">
     <li><strong>Master keys</strong> (<code>hbx_…</code>) — admin operations</li>
@@ -1566,5 +1588,17 @@ if __name__ == "__main__":
     threading.Thread(target=_cleanup_loop, daemon=True).start()
     port = int(os.environ.get("PORT", 5000))
     host = "0.0.0.0"
-    print(f"Open: http://{host}:{port}")
+    print(f"""
+╔══════════════════════════════════════════════════════════════╗
+║                    HEXA BOX  v{APP_VERSION}                       ║
+║              Your Inbox. Your Control.                       ║
+╠══════════════════════════════════════════════════════════════╣
+║  Domain:  @{LOCAL_DOMAIN}
+║  Host:    {host}   Port: {port}
+║  DB:      {DB_PATH}
+║  TTL:     {MESSAGE_TTL}s (permanent)
+╠══════════════════════════════════════════════════════════════╣
+║  Open: http://{host}:{port}
+╚══════════════════════════════════════════════════════════════╝
+""")
     app.run(host=host, port=port, debug=False)
