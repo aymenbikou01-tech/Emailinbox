@@ -1,0 +1,20 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# HEXA BOX secrets - DO NOT COMMIT
+.secret
+.env
+*.db
+*.db-wal
+*.db-shm
+hexabox.db
+
+# IDE/OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
