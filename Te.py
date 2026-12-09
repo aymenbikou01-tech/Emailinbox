@@ -1564,19 +1564,7 @@ def _500(e):
 if __name__ == "__main__":
     init_db()
     threading.Thread(target=_cleanup_loop, daemon=True).start()
-    print(f"""
-╔══════════════════════════════════════════════════════════════╗
-║                    HEXA BOX  v{APP_VERSION}                       ║
-║              Your Inbox. Your Control.                       ║
-╠══════════════════════════════════════════════════════════════╣
-║  Per-inbox keys:   ibx_...  (X-Inbox-Key)                    ║
-║  Master keys:      hbx_...  (X-API-Key)                      ║
-║  Admin:            /admin/login                              ║
-║  Live Log:         /messages-log                             ║
-║  Local domain:     @{LOCAL_DOMAIN}                   ║
-║  TTL:              {MESSAGE_TTL}s (permanent)                        ║
-╠══════════════════════════════════════════════════════════════╣
-║  Open: http://127.0.0.1:5000                                 ║
-╚══════════════════════════════════════════════════════════════╝
-""")
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    port = int(os.environ.get("PORT", 5000))
+    host = "0.0.0.0"
+    print(f"Open: http://{host}:{port}")
+    app.run(host=host, port=port, debug=False)
